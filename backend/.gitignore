@@ -1,0 +1,42 @@
+# Dependencies
+node_modules/
+package-lock.json
+
+# Build output
+dist/
+lib/
+
+# Environment files
+.env
+.env.local
+.env.production
+*.env
+
+# Firebase credentials (NEVER commit these)
+serviceAccountKey.json
+*-firebase-adminsdk-*.json
+firebase-*.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Test coverage
+coverage/
+
+# Temporary files
+tmp/
+temp/
+*.tmp

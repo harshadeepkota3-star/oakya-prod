@@ -1,0 +1,133 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─────────────────────────────────────────────
+    // HELPER FUNCTIONS
+    // ─────────────────────────────────────────────
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ─────────────────────────────────────────────
+    // USERS
+    // ─────────────────────────────────────────────
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      // Users created via Cloud Functions (auth trigger)
+      // Only admin can update role, user can update own profile fields
+      allow update: if isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'createdAt']);
+      allow create, delete: if false; // Server-only
+    }
+
+    // ─────────────────────────────────────────────
+    // ADDRESSES
+    // ─────────────────────────────────────────────
+    match /addresses/{addressId} {
+      allow read: if isAuthenticated()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated()
+        && resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated()
+        && resource.data.userId == request.auth.uid;
+    }
+
+    // ─────────────────────────────────────────────
+    // CATEGORIES (public read, admin write)
+    // ─────────────────────────────────────────────
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if false; // Admin writes via Cloud Functions
+    }
+
+    // ─────────────────────────────────────────────
+    // PRODUCTS (public read, admin write via functions)
+    // ─────────────────────────────────────────────
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if false; // Server-only (stock mutations critical)
+    }
+
+    // ─────────────────────────────────────────────
+    // PRODUCT VARIANTS (subcollection under products)
+    // ─────────────────────────────────────────────
+    match /products/{productId}/variants/{variantId} {
+      allow read: if true;
+      allow write: if false; // Stock mutations server-only
+    }
+
+    // ─────────────────────────────────────────────
+    // REVIEWS
+    // ─────────────────────────────────────────────
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false; // Server-only
+    }
+
+    // ─────────────────────────────────────────────
+    // COUPONS (public read for validation, admin write via functions)
+    // ─────────────────────────────────────────────
+    match /coupons/{couponId} {
+      allow read: if true;
+      allow write: if false; // Admin via Cloud Functions
+    }
+
+    // ─────────────────────────────────────────────
+    // ORDERS (owner read, admin read/write via functions)
+    // ─────────────────────────────────────────────
+    match /orders/{orderId} {
+      allow read: if isAuthenticated()
+        && (resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if false; // All order mutations via Cloud Functions
+    }
+
+    // ─────────────────────────────────────────────
+    // BANNERS (public read, admin write via functions)
+    // ─────────────────────────────────────────────
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if false; // Admin via Cloud Functions
+    }
+
+    // ─────────────────────────────────────────────
+    // STORE CONFIG (shipping, tax, branding, API keys)
+    // ─────────────────────────────────────────────
+    match /config/{configId} {
+      // Public config (shipping rates, tax) readable by all
+      // Sensitive config (API keys) readable only by admin
+      allow read: if configId in ['shipping', 'tax', 'branding']
+        || isAdmin();
+      allow write: if false; // Admin via Cloud Functions
+    }
+
+    // ─────────────────────────────────────────────
+    // ADMIN SINGLETON (enforces single admin)
+    // ─────────────────────────────────────────────
+    match /admin_registry/{docId} {
+      allow read: if isAdmin();
+      allow write: if false; // Server-only
+    }
+
+    // ─────────────────────────────────────────────
+    // CATCH-ALL: Deny everything else
+    // ─────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

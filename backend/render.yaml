@@ -1,0 +1,40 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# RENDER.YAML - Render Infrastructure as Code
+# ═══════════════════════════════════════════════════════════════════════════
+# This file configures your Render deployment.
+# To use, commit this file to your repo and connect it in Render dashboard.
+
+services:
+  - type: web
+    name: oakya-backend
+    env: node
+    region: singapore  # Change to your preferred region
+    plan: free  # Options: free, starter, standard, pro
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health/ping
+    
+    # Environment variables (set sensitive ones in Render dashboard)
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      
+      # CORS - Add your frontend URLs
+      - key: ALLOWED_ORIGINS
+        value: https://your-frontend-domain.com,https://your-admin-domain.com
+      
+      # Firebase - Set these in Render dashboard as secrets
+      # Option 1: Service account JSON string (recommended)
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false  # Set manually in dashboard
+      
+      # Option 2: Individual credentials
+      # - key: FIREBASE_PROJECT_ID
+      #   sync: false
+      # - key: FIREBASE_PRIVATE_KEY
+      #   sync: false
+      # - key: FIREBASE_CLIENT_EMAIL
+      #   sync: false

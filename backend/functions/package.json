@@ -1,0 +1,30 @@
+{
+  "name": "oakya-backend-functions",
+  "version": "1.0.0",
+  "description": "Oakya E-Commerce Backend - Firebase Cloud Functions",
+  "main": "lib/index.js",
+  "scripts": {
+    "build": "tsc",
+    "build:watch": "tsc --watch",
+    "serve": "npm run build && firebase emulators:start --only functions",
+    "shell": "npm run build && firebase functions:shell",
+    "start": "npm run shell",
+    "deploy": "firebase deploy --only functions",
+    "logs": "firebase functions:log"
+  },
+  "engines": {
+    "node": "18"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.0.0",
+    "firebase-functions": "^5.0.0",
+    "crypto": "^1.0.1",
+    "node-fetch": "^2.7.0",
+    "slugify": "^1.6.6"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.0",
+    "@types/node": "^18.0.0",
+    "@types/node-fetch": "^2.6.9"
+  }
+}

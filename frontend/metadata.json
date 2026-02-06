@@ -1,0 +1,7 @@
+{
+  "name": "Oakya E-commerce Suite",
+  "description": "A comprehensive React-based e-commerce frontend with consumer storefront and admin management panel, featuring Firebase integration, variant-level inventory, and printable order tracking.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
