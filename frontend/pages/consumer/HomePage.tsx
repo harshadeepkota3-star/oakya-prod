@@ -1,197 +1,192 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// HOME PAGE - Production API Implementation
+// ═══════════════════════════════════════════════════════════════════════════
 
 import React, { useState, useEffect } from 'react';
 import ProductCard from '../../components/ProductCard';
-import { Product, Banner } from '../../types';
+import { api } from '../../services/api';
 
 const HomePage: React.FC = () => {
   const [currentHero, setCurrentHero] = useState(0);
-  
-  // Mock Data
-  const heroBanners: Banner[] = [
-    { id: '1', imageUrl: 'https://picsum.photos/1200/400?random=1', link: '/shop', type: 'hero' },
-    { id: '2', imageUrl: 'https://picsum.photos/1200/400?random=2', link: '/shop', type: 'hero' },
-    { id: '3', imageUrl: 'https://picsum.photos/1200/400?random=3', link: '/shop', type: 'hero' },
+  const [featuredProducts, setFeaturedProducts] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Hero Banners (Hardcoded or could be fetched)
+  const heroBanners = [
+    { id: '1', imageUrl: 'https://picsum.photos/1200/550?random=1' },
+    { id: '2', imageUrl: 'https://picsum.photos/1200/550?random=2' },
+    { id: '3', imageUrl: 'https://picsum.photos/1200/550?random=3' },
   ];
 
-  const featuredProducts: Product[] = [
-    {
-      id: 'p1', name: 'Cotton Linen Shirt', description: 'Perfect for summers', categoryId: 'cat1', 
-      originalPrice: 1299, discountedPrice: 999, images: ['https://picsum.photos/400/400?random=10'],
-      variants: [{ id: 'v1', size: 'M', color: 'Blue', stock: 10 }], featured: true, reviews: []
-    },
-    {
-      id: 'p2', name: 'Premium Denim Jeans', description: 'Rugged and stylish', categoryId: 'cat1', 
-      originalPrice: 2499, discountedPrice: 1899, images: ['https://picsum.photos/400/400?random=11'],
-      variants: [{ id: 'v2', size: '32', color: 'Black', stock: 5 }], featured: true, reviews: []
-    },
-    {
-      id: 'p3', name: 'Leather Messenger Bag', description: 'Professional look', categoryId: 'cat2', 
-      originalPrice: 3999, discountedPrice: 2999, images: ['https://picsum.photos/400/400?random=12'],
-      variants: [{ id: 'v3', size: 'Standard', color: 'Brown', stock: 2 }], featured: true, reviews: []
-    },
-    {
-      id: 'p4', name: 'Wireless Headphones', description: 'Pure sound experience', categoryId: 'cat3', 
-      originalPrice: 4999, discountedPrice: 3499, images: ['https://picsum.photos/400/400?random=13'],
-      variants: [{ id: 'v4', size: 'OneSize', color: 'White', stock: 0 }], featured: true, reviews: []
-    }
-  ];
+  // ─────────────────────────────────────────────────────────────────────────────
+  // Data Fetching
+  // ─────────────────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const fetchHomeData = async () => {
+      try {
+        setLoading(true);
+        const [prodRes, catRes] = await Promise.all([
+          api.get('/products?featured=true&limit=4'),
+          api.get('/admin/categories')
+        ]);
+
+        if (prodRes.success) setFeaturedProducts(prodRes.data as any[]);
+        if (catRes.success && catRes.data) setCategories((catRes.data as any[]).slice(0, 5));
+      } catch (err) {
+        console.error('Home fetch error:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchHomeData();
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
       setCurrentHero((prev) => (prev + 1) % heroBanners.length);
-    }, 5000);
+    }, 6000);
     return () => clearInterval(timer);
   }, [heroBanners.length]);
 
   return (
-    <div className="space-y-0">
+    <div className="space-y-0 bg-white">
       {/* Hero Carousel */}
-      <section className="relative h-[300px] md:h-[550px] overflow-hidden">
+      <section className="relative h-[400px] md:h-[650px] overflow-hidden">
         {heroBanners.map((banner, index) => (
-          <div 
+          <div
             key={banner.id}
-            className={`absolute inset-0 transition-opacity duration-1000 ${index === currentHero ? 'opacity-100' : 'opacity-0'}`}
+            className={`absolute inset-0 transition-all duration-[1500ms] ease-in-out transform ${index === currentHero ? 'opacity-100 scale-100' : 'opacity-0 scale-110'}`}
           >
             <img src={banner.imageUrl} alt="Promo" className="w-full h-full object-cover" />
-            <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-              <div className="text-center text-white px-4 max-w-4xl">
-                <span className="inline-block px-3 py-1 bg-indigo-600 rounded text-xs font-bold uppercase tracking-widest mb-4 animate-bounce">Exclusive Launch</span>
-                <h1 className="text-4xl md:text-7xl font-black mb-6 drop-shadow-2xl leading-tight">Elevate Your Everyday Style</h1>
-                <p className="text-lg md:text-2xl mb-8 font-medium opacity-90">Premium Craftsmanship. Timeless Designs.</p>
-                <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                  <button className="bg-white text-indigo-900 px-10 py-4 rounded-xl font-bold shadow-2xl hover:bg-indigo-50 transition transform hover:-translate-y-1">Explore Shop</button>
-                  <button className="bg-transparent border-2 border-white text-white px-10 py-4 rounded-xl font-bold hover:bg-white/10 transition">Learn More</button>
+            <div className="absolute inset-0 bg-black/40 flex items-center justify-center text-center p-6">
+              <div className="max-w-4xl">
+                <span className="inline-block px-4 py-1.5 bg-black text-white text-[10px] font-black uppercase tracking-[4px] mb-8 animate-pulse">Spring Summer 2026</span>
+                <h1 className="text-5xl md:text-8xl font-black text-white mb-8 tracking-tighter uppercase leading-[0.9] drop-shadow-2xl">REDEFINING <br />ESSENTIALS</h1>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-6">
+                  <button className="bg-white text-black px-12 py-5 rounded-2xl font-black text-xs uppercase tracking-[2px] shadow-2xl hover:bg-black hover:text-white transition-all transform hover:-translate-y-1">Explore Collection</button>
+                  <button className="bg-transparent border-2 border-white/30 backdrop-blur-md text-white px-12 py-5 rounded-2xl font-black text-xs uppercase tracking-[2px] hover:bg-white/10 transition-all">Our Story</button>
                 </div>
               </div>
             </div>
           </div>
         ))}
         {/* Indicators */}
-        <div className="absolute bottom-10 left-1/2 -translate-x-1/2 flex space-x-3 z-10">
+        <div className="absolute bottom-12 left-1/2 -translate-x-1/2 flex space-x-4 z-10">
           {heroBanners.map((_, i) => (
-            <button 
-              key={i} 
+            <button
+              key={i}
               onClick={() => setCurrentHero(i)}
-              className={`h-1.5 rounded-full transition-all duration-500 ${i === currentHero ? 'bg-white w-12' : 'bg-white/30 w-3 hover:bg-white/50'}`}
+              className={`h-1 rounded-full transition-all duration-700 ${i === currentHero ? 'bg-white w-16' : 'bg-white/20 w-4'}`}
             ></button>
           ))}
         </div>
       </section>
 
-      {/* Scrolling Marquee Offer Bar */}
-      <div className="bg-indigo-950 py-4 border-y border-white/5 relative overflow-hidden group">
-        <div className="flex animate-marquee whitespace-nowrap items-center space-x-12">
-          {[1,2,3,4].map(i => (
-            <div key={i} className="flex items-center space-x-12">
-               <span className="text-white font-black text-sm uppercase tracking-widest flex items-center">
-                 <i className="fa-solid fa-truck-fast text-indigo-400 mr-3"></i> FREE SHIPPING ON ORDERS ABOVE ₹999
-               </span>
-               <span className="text-indigo-300 font-bold text-sm uppercase tracking-widest flex items-center">
-                 <i className="fa-solid fa-star text-yellow-400 mr-3"></i> 4.9/5 RATED BY 10k+ CUSTOMERS
-               </span>
-               <span className="text-white font-black text-sm uppercase tracking-widest flex items-center">
-                 <i className="fa-solid fa-shield-check text-green-400 mr-3"></i> 100% SECURE OAKYA PAYMENTS
-               </span>
-               <span className="text-indigo-300 font-bold text-sm uppercase tracking-widest flex items-center">
-                 <i className="fa-solid fa-rotate-left text-orange-400 mr-3"></i> EASY 7-DAY RETURNS
-               </span>
-            </div>
+      {/* Scrolling Marquee */}
+      <div className="bg-black py-4 border-y border-white/10 relative overflow-hidden">
+        <div className="flex animate-marquee whitespace-nowrap items-center space-x-20">
+          {[1, 2, 3].map(i => (
+            <React.Fragment key={i}>
+              <span className="text-white font-black text-[10px] uppercase tracking-[3px] flex items-center">
+                <i className="fa-solid fa-truck-fast text-indigo-400 mr-4"></i> WORLDWIDE EXPRESS SHIPPING
+              </span>
+              <span className="text-gray-400 font-black text-[10px] uppercase tracking-[3px] flex items-center">
+                <i className="fa-solid fa-star text-white mr-4"></i> 4.9/5 INDEPENDENT RATING
+              </span>
+              <span className="text-white font-black text-[10px] uppercase tracking-[3px] flex items-center">
+                <i className="fa-solid fa-shield-check text-indigo-400 mr-4"></i> 256-BIT SECURE CHECKOUT
+              </span>
+            </React.Fragment>
           ))}
         </div>
-        <style>{`
-          @keyframes marquee {
-            0% { transform: translateX(0); }
-            100% { transform: translateX(-50%); }
-          }
-          .animate-marquee {
-            display: inline-flex;
-            animation: marquee 30s linear infinite;
-          }
-        `}</style>
       </div>
 
-      <div className="py-16 space-y-20">
-        {/* Categories Fast Links */}
+      <div className="py-24 space-y-32">
+        {/* Dynamic Categories */}
         <section className="max-w-7xl mx-auto px-4 overflow-x-auto no-scrollbar">
-          <div className="flex space-x-8 min-w-max pb-4 justify-center">
-            {['Electronics', 'Fashion', 'Home', 'Beauty', 'Sports'].map((cat) => (
-              <div key={cat} className="flex flex-col items-center space-y-3 group cursor-pointer">
-                <div className="w-20 h-20 rounded-2xl bg-white border border-gray-100 flex items-center justify-center shadow-sm group-hover:shadow-xl group-hover:border-indigo-100 transition-all duration-300 transform group-hover:-translate-y-2">
-                  <i className={`fa-solid fa-${cat.toLowerCase() === 'fashion' ? 'shirt' : 'laptop'} text-indigo-600 text-2xl`}></i>
+          <div className="flex space-x-12 min-w-max pb-4 justify-center">
+            {categories.length > 0 ? categories.map((cat) => (
+              <div key={cat._id} className="flex flex-col items-center space-y-4 group cursor-pointer">
+                <div className="w-24 h-24 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center shadow-sm group-hover:shadow-2xl group-hover:border-black transition-all duration-500 transform group-hover:-translate-y-2 overflow-hidden">
+                  <img src={cat.image || `https://picsum.photos/200/200?sig=${cat.name}`} alt={cat.name} className="w-full h-full object-cover grayscale group-hover:grayscale-0 transition-all duration-700" />
                 </div>
-                <span className="text-sm font-bold text-gray-800 tracking-tight">{cat}</span>
+                <span className="text-[10px] font-black text-gray-900 tracking-[2px] uppercase">{cat.name}</span>
               </div>
-            ))}
+            )) : (
+              ['LIVING', 'WEAR', 'TECH', 'BEAUTY', 'TRAVEL'].map(cat => (
+                <div key={cat} className="flex flex-col items-center space-y-4 opacity-20">
+                  <div className="w-24 h-24 rounded-full bg-gray-100 flex items-center justify-center"></div>
+                  <div className="h-2 w-16 bg-gray-100 rounded-full"></div>
+                </div>
+              ))
+            )}
           </div>
         </section>
 
         {/* Featured Products */}
         <section className="max-w-7xl mx-auto px-4">
-          <div className="flex flex-col md:flex-row md:items-end justify-between mb-10 gap-4">
+          <div className="flex flex-col md:flex-row md:items-end justify-between mb-16 gap-6">
             <div>
-              <span className="text-indigo-600 font-black text-[10px] uppercase tracking-widest mb-2 block">Curated Selection</span>
-              <h2 className="text-4xl font-black text-gray-900">Featured Collections</h2>
+              <span className="text-indigo-600 font-black text-[10px] uppercase tracking-[4px] mb-4 block">Selected Works</span>
+              <h2 className="text-5xl font-black text-gray-900 tracking-tighter uppercase">SEASONAL <br />HIGHLIGHTS</h2>
             </div>
-            <a href="/#/shop" className="group text-indigo-600 font-bold text-sm flex items-center">
-              Browse Full Catalog 
-              <i className="fa-solid fa-arrow-right ml-2 group-hover:translate-x-2 transition-transform"></i>
-            </a>
+            <button onClick={() => window.location.href = '/shop'} className="group bg-black text-white px-10 py-4 rounded-2xl font-black text-[10px] uppercase tracking-[2px] flex items-center">
+              View All Pieces
+              <i className="fa-solid fa-arrow-right ml-4 group-hover:translate-x-2 transition-transform"></i>
+            </button>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-10">
-            {featuredProducts.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 md:gap-12">
+            {featuredProducts.length > 0 ? featuredProducts.map((p) => (
+              <ProductCard key={p._id} product={p} />
+            )) : (
+              [1, 2, 3, 4].map(i => (
+                <div key={i} className="animate-pulse">
+                  <div className="bg-gray-100 aspect-[4/5] rounded-3xl mb-6"></div>
+                  <div className="h-4 bg-gray-100 rounded-full w-3/4 mb-3"></div>
+                  <div className="h-4 bg-gray-100 rounded-full w-1/2"></div>
+                </div>
+              ))
+            )}
           </div>
         </section>
 
-        {/* Middle Promo Banner */}
+        {/* Promo Section */}
         <section className="max-w-7xl mx-auto px-4">
-           <div className="relative rounded-[2rem] overflow-hidden h-[400px] shadow-2xl group">
-             <img src="https://picsum.photos/1200/500?random=88" className="w-full h-full object-cover transition duration-1000 group-hover:scale-110" alt="Promo" />
-             <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/40 to-transparent p-12 flex flex-col justify-center">
-               <div className="max-w-md">
-                 <h3 className="text-white text-5xl font-black mb-6 leading-tight">Your Home, <br/><span className="text-indigo-400">Perfectly Curated.</span></h3>
-                 <p className="text-gray-300 text-lg mb-8">Discover our new Home & Living collection with 30% discount for early birds.</p>
-                 <button className="bg-white text-indigo-900 px-10 py-4 rounded-xl font-bold shadow-xl">Shop Collection</button>
-               </div>
-             </div>
-           </div>
-        </section>
-
-        {/* Offer Grid */}
-        <section className="max-w-7xl mx-auto px-4 grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="relative rounded-3xl overflow-hidden h-[250px] bg-indigo-900 group shadow-lg">
-            <img src="https://picsum.photos/800/400?random=20" alt="Offer" className="w-full h-full object-cover opacity-50 group-hover:scale-105 transition duration-700" />
-            <div className="absolute inset-0 p-10 flex flex-col justify-center">
-              <span className="text-indigo-300 font-black uppercase tracking-widest text-[10px] mb-3">Limited Edition</span>
-              <h3 className="text-white text-4xl font-black mb-6 leading-tight">Gadgets <br/>Under ₹999</h3>
-              <button className="w-fit bg-white text-indigo-900 px-8 py-2.5 rounded-xl font-bold hover:bg-indigo-50">Grab Yours</button>
-            </div>
-          </div>
-          <div className="relative rounded-3xl overflow-hidden h-[250px] bg-orange-900 group shadow-lg">
-            <img src="https://picsum.photos/800/400?random=21" alt="Offer" className="w-full h-full object-cover opacity-50 group-hover:scale-105 transition duration-700" />
-            <div className="absolute inset-0 p-10 flex flex-col justify-center">
-              <span className="text-orange-300 font-black uppercase tracking-widest text-[10px] mb-3">Fresh Arrival</span>
-              <h3 className="text-white text-4xl font-black mb-6 leading-tight">Traditional <br/>Festive Wear</h3>
-              <button className="w-fit bg-white text-orange-900 px-8 py-2.5 rounded-xl font-bold hover:bg-orange-50">Shop Festive</button>
+          <div className="relative rounded-[3rem] overflow-hidden h-[500px] shadow-2xl group">
+            <img src="https://picsum.photos/1200/600?random=88" className="w-full h-full object-cover transition-all duration-[2000ms] group-hover:scale-105" alt="Promo" />
+            <div className="absolute inset-0 bg-black/50 p-16 flex flex-col justify-center text-center items-center">
+              <h3 className="text-white text-5xl md:text-7xl font-black mb-8 leading-[0.9] tracking-tighter uppercase">THE ART <br />OF LIVING</h3>
+              <p className="text-gray-200 text-lg mb-10 max-w-xl font-medium">Philosophy of minimalism combined with industrial durability. Explore our core home collection.</p>
+              <button className="bg-white text-black px-12 py-5 rounded-2xl font-black text-xs uppercase tracking-[2px] shadow-2xl hover:invert transition-all">Shop Collection</button>
             </div>
           </div>
         </section>
 
-        {/* Footer-above Last Banner */}
-        <section className="bg-indigo-600 py-16 px-4">
-           <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8">
-              <div className="text-center md:text-left">
-                <h2 className="text-3xl md:text-4xl font-black text-white mb-2">Subscribe to Excellence</h2>
-                <p className="text-indigo-100">Get early access to drops and exclusive members-only pricing.</p>
-              </div>
-              <div className="w-full max-w-md flex flex-col sm:flex-row gap-4">
-                <input type="email" placeholder="Enter your email" className="flex-grow px-6 py-4 rounded-xl outline-none shadow-inner" />
-                <button className="bg-indigo-900 text-white px-8 py-4 rounded-xl font-bold shadow-xl hover:bg-indigo-950">Join Club</button>
-              </div>
-           </div>
+        {/* Newsletter */}
+        <section className="bg-gray-50 py-24 px-4 border-y border-gray-100">
+          <div className="max-w-7xl mx-auto flex flex-col items-center text-center">
+            <div className="h-20 w-20 bg-black text-white rounded-full flex items-center justify-center mb-10">
+              <i className="fa-solid fa-envelope-open-text text-2xl"></i>
+            </div>
+            <h2 className="text-4xl md:text-5xl font-black text-gray-900 mb-6 uppercase tracking-tighter">OAKYA INNER CIRCLE</h2>
+            <p className="text-gray-500 font-medium max-w-lg mb-12 text-lg">Join 15,000+ members receiving early access to archival drops and exclusive editorial content.</p>
+            <div className="w-full max-w-xl flex flex-col sm:flex-row gap-4">
+              <input type="email" placeholder="YOUR EMAIL ADDRESS" className="flex-grow bg-white px-8 py-5 rounded-2xl outline-none shadow-sm border border-gray-100 font-black text-[10px] tracking-widest focus:border-black transition-all" />
+              <button className="bg-black text-white px-10 py-5 rounded-2xl font-black text-[10px] tracking-[2px] shadow-xl hover:bg-indigo-600 transition-all uppercase">Subscribe</button>
+            </div>
+          </div>
         </section>
       </div>
+
+      <style>{`
+        @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+        .animate-marquee { display: inline-flex; animation: marquee 30s linear infinite; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      `}</style>
     </div>
   );
 };

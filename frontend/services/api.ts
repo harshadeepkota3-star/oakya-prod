@@ -1,13 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// API SERVICE - Central API client for backend communication
+// API SERVICE - Production HTTP Client for JWT Auth
 // ═══════════════════════════════════════════════════════════════════════════
 
-// Base URL for backend API (change for production)
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// API Response Types
-// ─────────────────────────────────────────────────────────────────────────────
 export interface ApiResponse<T = any> {
     success: boolean;
     data?: T;
@@ -20,52 +16,43 @@ export interface ApiResponse<T = any> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Token Management
 // ─────────────────────────────────────────────────────────────────────────────
-let authToken: string | null = null;
+const STORAGE_KEY = 'oakya_auth_token';
+const USER_KEY = 'oakya_user';
 
-export function setAuthToken(token: string | null): void {
-    authToken = token;
-    if (token) {
-        localStorage.setItem('oakya_auth_token', token);
-    } else {
-        localStorage.removeItem('oakya_auth_token');
-    }
-}
+export const setToken = (token: string) => localStorage.setItem(STORAGE_KEY, token);
+export const getToken = () => localStorage.getItem(STORAGE_KEY);
+export const removeToken = () => localStorage.removeItem(STORAGE_KEY);
 
-export function getAuthToken(): string | null {
-    if (!authToken) {
-        authToken = localStorage.getItem('oakya_auth_token');
-    }
-    return authToken;
-}
-
-export function clearAuth(): void {
-    authToken = null;
-    localStorage.removeItem('oakya_auth_token');
-    localStorage.removeItem('oakya_user');
-    localStorage.removeItem('oakya_admin');
-}
+export const setUser = (user: any) => localStorage.setItem(USER_KEY, JSON.stringify(user));
+export const getUser = () => {
+    const user = localStorage.getItem(USER_KEY);
+    return user ? JSON.parse(user) : null;
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Core HTTP Client
+// Core Request Handler
 // ─────────────────────────────────────────────────────────────────────────────
-async function request<T>(
-    endpoint: string,
-    options: RequestInit = {}
-): Promise<ApiResponse<T>> {
+async function request<T>(endpoint: string, options: RequestInit = {}): Promise<ApiResponse<T>> {
     const url = `${API_BASE_URL}${endpoint}`;
-    const token = getAuthToken();
+    const token = getToken();
 
     const headers: HeadersInit = {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
         ...options.headers,
     };
 
     try {
-        const response = await fetch(url, {
-            ...options,
-            headers,
-        });
+        const response = await fetch(url, { ...options, headers });
+
+        // Handle Token Expiry
+        if (response.status === 401) {
+            removeToken();
+            localStorage.removeItem(USER_KEY);
+            if (window.location.pathname !== '/login') {
+                window.location.href = '/login';
+            }
+        }
 
         const data = await response.json();
 
@@ -73,222 +60,33 @@ async function request<T>(
             return {
                 success: false,
                 error: {
-                    code: data.code || 'ERROR',
-                    message: data.message || 'An error occurred',
+                    code: data.error?.code || 'API_ERROR',
+                    message: data.error?.message || 'An unexpected error occurred',
                 },
             };
         }
 
         return data;
     } catch (error: any) {
-        console.error('API request failed:', error);
         return {
             success: false,
-            error: {
-                code: 'NETWORK_ERROR',
-                message: error.message || 'Network request failed',
-            },
+            error: { code: 'NETWORK_ERROR', message: 'Connection to server failed.' },
         };
     }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HTTP Methods
+// Exported API Methods
 // ─────────────────────────────────────────────────────────────────────────────
 export const api = {
     get: <T>(endpoint: string) => request<T>(endpoint, { method: 'GET' }),
-
-    post: <T>(endpoint: string, body?: any) =>
-        request<T>(endpoint, {
-            method: 'POST',
-            body: body ? JSON.stringify(body) : undefined,
-        }),
-
-    put: <T>(endpoint: string, body?: any) =>
-        request<T>(endpoint, {
-            method: 'PUT',
-            body: body ? JSON.stringify(body) : undefined,
-        }),
-
+    post: <T>(endpoint: string, body?: any) => request<T>(endpoint, {
+        method: 'POST', body: JSON.stringify(body)
+    }),
+    put: <T>(endpoint: string, body?: any) => request<T>(endpoint, {
+        method: 'PUT', body: JSON.stringify(body)
+    }),
     delete: <T>(endpoint: string) => request<T>(endpoint, { method: 'DELETE' }),
-};
-
-// ═══════════════════════════════════════════════════════════════════════════
-// API ENDPOINTS
-// ═══════════════════════════════════════════════════════════════════════════
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Health
-// ─────────────────────────────────────────────────────────────────────────────
-export const healthApi = {
-    check: () => api.get('/health'),
-    ping: () => api.get('/health/ping'),
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Auth
-// ─────────────────────────────────────────────────────────────────────────────
-export const authApi = {
-    registerUser: (data: { email: string; name?: string; phone?: string }) =>
-        api.post('/api/v1/auth/register-user', data),
-
-    getCurrentUser: () => api.get('/api/v1/auth/me'),
-
-    setAdmin: () => api.post('/api/v1/auth/set-admin'),
-
-    transferAdmin: (newAdminEmail: string) =>
-        api.post('/api/v1/auth/transfer-admin', { newAdminEmail }),
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Products
-// ─────────────────────────────────────────────────────────────────────────────
-export interface CreateProductData {
-    name: string;
-    description: string;
-    categoryId: string;
-    originalPrice: number;
-    discountedPrice?: number;
-    images?: string[];
-    featured?: boolean;
-    variants?: { size: string; color: string; stock: number; sku?: string }[];
-}
-
-export const productsApi = {
-    list: (params?: { category?: string; featured?: boolean; limit?: number }) => {
-        const query = new URLSearchParams();
-        if (params?.category) query.set('category', params.category);
-        if (params?.featured) query.set('featured', 'true');
-        if (params?.limit) query.set('limit', params.limit.toString());
-        const queryStr = query.toString();
-        return api.get(`/api/v1/products${queryStr ? `?${queryStr}` : ''}`);
-    },
-
-    getById: (productId: string) => api.get(`/api/v1/products/${productId}`),
-
-    getBySlug: (slug: string) => api.get(`/api/v1/products/slug/${slug}`),
-
-    create: (data: CreateProductData) => api.post('/api/v1/products', data),
-
-    update: (productId: string, data: Partial<CreateProductData>) =>
-        api.put(`/api/v1/products/${productId}`, data),
-
-    updateStock: (productId: string, variantId: string, stock: number) =>
-        api.put(`/api/v1/products/${productId}/variants/${variantId}/stock`, { stock }),
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Categories (Public + Admin)
-// ─────────────────────────────────────────────────────────────────────────────
-export const categoriesApi = {
-    list: () => api.get('/api/v1/admin/categories'),
-
-    create: (data: { name: string; image?: string }) =>
-        api.post('/api/v1/admin/categories', data),
-
-    update: (categoryId: string, data: { name?: string; image?: string; isActive?: boolean }) =>
-        api.put(`/api/v1/admin/categories/${categoryId}`, data),
-
-    delete: (categoryId: string) => api.delete(`/api/v1/admin/categories/${categoryId}`),
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Orders
-// ─────────────────────────────────────────────────────────────────────────────
-export interface CreateOrderItem {
-    productId: string;
-    variantId: string;
-    quantity: number;
-}
-
-export interface CreateOrderData {
-    items: CreateOrderItem[];
-    addressId: string;
-    couponCode?: string;
-}
-
-export const ordersApi = {
-    create: (data: CreateOrderData) => api.post('/api/v1/orders', data),
-
-    list: (limit?: number) => {
-        const query = limit ? `?limit=${limit}` : '';
-        return api.get(`/api/v1/orders${query}`);
-    },
-
-    getById: (orderId: string) => api.get(`/api/v1/orders/${orderId}`),
-
-    cancel: (orderId: string) => api.post(`/api/v1/orders/${orderId}/cancel`),
-
-    // Admin only
-    updateStatus: (orderId: string, orderStatus: string) =>
-        api.put(`/api/v1/orders/${orderId}/status`, { orderStatus }),
-
-    listAll: (params?: { status?: string; limit?: number }) => {
-        const query = new URLSearchParams();
-        if (params?.status) query.set('status', params.status);
-        if (params?.limit) query.set('limit', params.limit.toString());
-        const queryStr = query.toString();
-        return api.get(`/api/v1/admin/orders${queryStr ? `?${queryStr}` : ''}`);
-    },
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Payments
-// ─────────────────────────────────────────────────────────────────────────────
-export const paymentsApi = {
-    createOrder: (orderId: string) =>
-        api.post('/api/v1/payments/create-order', { orderId }),
-
-    verify: (data: { orderId: string; paymentId: string; signature: string }) =>
-        api.post('/api/v1/payments/verify', data),
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Shipping
-// ─────────────────────────────────────────────────────────────────────────────
-export const shippingApi = {
-    createShipment: (orderId: string, dimensions?: { length?: number; breadth?: number; height?: number; weight?: number }) =>
-        api.post('/api/v1/shipping/create-shipment', { orderId, ...dimensions }),
-
-    assignAwb: (orderId: string, courierId?: string) =>
-        api.post('/api/v1/shipping/assign-awb', { orderId, courierId }),
-
-    fetchLabel: (orderId: string) =>
-        api.post('/api/v1/shipping/fetch-label', { orderId }),
-
-    track: (orderId: string) =>
-        api.post('/api/v1/shipping/track', { orderId }),
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Admin
-// ─────────────────────────────────────────────────────────────────────────────
-export const adminApi = {
-    getDashboardStats: () => api.get('/api/v1/admin/dashboard/stats'),
-
-    // Banners
-    createBanner: (data: { imageUrl: string; placement: string; link?: string; text?: string }) =>
-        api.post('/api/v1/admin/banners', data),
-
-    updateBanner: (bannerId: string, data: any) =>
-        api.put(`/api/v1/admin/banners/${bannerId}`, data),
-
-    deleteBanner: (bannerId: string) => api.delete(`/api/v1/admin/banners/${bannerId}`),
-
-    // Coupons
-    createCoupon: (data: { code: string; type: 'percentage' | 'flat'; value: number; minOrderValue?: number; expiryDate?: string }) =>
-        api.post('/api/v1/admin/coupons', data),
-
-    updateCoupon: (couponId: string, data: any) =>
-        api.put(`/api/v1/admin/coupons/${couponId}`, data),
-
-    deleteCoupon: (couponId: string) => api.delete(`/api/v1/admin/coupons/${couponId}`),
-
-    // Config
-    getConfig: (configType: string) => api.get(`/api/v1/admin/config/${configType}`),
-
-    updateConfig: (configType: string, data: any) =>
-        api.put(`/api/v1/admin/config/${configType}`, data),
 };
 
 export default api;

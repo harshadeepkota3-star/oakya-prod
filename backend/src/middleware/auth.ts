@@ -1,166 +1,72 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// AUTHENTICATION MIDDLEWARE
-// Verifies Firebase ID tokens for protected routes
+// AUTH MIDDLEWARE - Local JWT Version
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { Request, Response, NextFunction } from "express";
-import { getAuth, getFirestore } from "../config/firebase";
+import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { ApiError } from './errorHandler';
+import User from '../models/User';
 
-// Extend Express Request to include user info
 export interface AuthenticatedRequest extends Request {
     user?: {
-        uid: string;
-        email?: string;
-        role: "admin" | "user";
+        id: string;
+        role: string;
+        email: string;
     };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// VERIFY FIREBASE ID TOKEN
-// ─────────────────────────────────────────────────────────────────────────────
-export async function verifyToken(
+export const verifyToken = async (
     req: AuthenticatedRequest,
-    res: Response,
+    _res: Response,
     next: NextFunction
-): Promise<void> {
+) => {
     try {
         const authHeader = req.headers.authorization;
+        const token = authHeader && authHeader.startsWith('Bearer ')
+            ? authHeader.split(' ')[1]
+            : null;
 
-        if (!authHeader || !authHeader.startsWith("Bearer ")) {
-            res.status(401).json({
-                success: false,
-                error: {
-                    code: "unauthenticated",
-                    message: "No authentication token provided. Use 'Authorization: Bearer <token>' header.",
-                },
-            });
-            return;
+        if (!token) {
+            throw ApiError.unauthorized('Access denied. No token provided.');
         }
 
-        const idToken = authHeader.split("Bearer ")[1];
+        const decoded = jwt.verify(
+            token,
+            process.env.JWT_SECRET || 'fallback_secret_change_me'
+        ) as any;
 
-        // Verify the token with Firebase
-        const decodedToken = await getAuth().verifyIdToken(idToken);
+        const user = await User.findById(decoded.id).select('-password');
 
-        // Fetch user role from Firestore
-        const db = getFirestore();
-        const userDoc = await db.collection("users").doc(decodedToken.uid).get();
-
-        const role = userDoc.exists ? (userDoc.data()?.role || "user") : "user";
+        if (!user) {
+            throw ApiError.unauthorized('User no longer exists.');
+        }
 
         req.user = {
-            uid: decodedToken.uid,
-            email: decodedToken.email,
-            role: role as "admin" | "user",
+            id: user._id.toString(),
+            role: user.role,
+            email: user.email
         };
 
         next();
     } catch (error: any) {
-        console.error("Token verification failed:", error.message);
-
-        // Handle specific Firebase auth errors
-        if (error.code === "auth/id-token-expired") {
-            res.status(401).json({
-                success: false,
-                error: {
-                    code: "token-expired",
-                    message: "Authentication token has expired. Please sign in again.",
-                },
-            });
-            return;
+        if (error.name === 'TokenExpiredError') {
+            next(ApiError.unauthorized('Token expired.'));
+        } else {
+            next(ApiError.unauthorized('Invalid token.'));
         }
-
-        if (error.code === "auth/argument-error" || error.code === "auth/id-token-revoked") {
-            res.status(401).json({
-                success: false,
-                error: {
-                    code: "invalid-token",
-                    message: "Invalid authentication token.",
-                },
-            });
-            return;
-        }
-
-        res.status(401).json({
-            success: false,
-            error: {
-                code: "authentication-failed",
-                message: "Authentication failed. Please sign in again.",
-            },
-        });
     }
-}
+};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// REQUIRE AUTHENTICATED USER
-// ─────────────────────────────────────────────────────────────────────────────
-export function requireAuth(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction
-): void {
+export const requireAuth = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
     if (!req.user) {
-        res.status(401).json({
-            success: false,
-            error: {
-                code: "unauthenticated",
-                message: "You must be logged in to access this resource.",
-            },
-        });
-        return;
+        throw ApiError.unauthorized('Authentication required.');
     }
     next();
-}
+};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// REQUIRE ADMIN ROLE
-// ─────────────────────────────────────────────────────────────────────────────
-export function requireAdmin(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction
-): void {
-    if (!req.user) {
-        res.status(401).json({
-            success: false,
-            error: {
-                code: "unauthenticated",
-                message: "You must be logged in.",
-            },
-        });
-        return;
+export const requireAdmin = (req: AuthenticatedRequest, _res: Response, next: NextFunction) => {
+    if (!req.user || req.user.role !== 'admin') {
+        throw ApiError.forbidden('Admin privileges required.');
     }
-
-    if (req.user.role !== "admin") {
-        res.status(403).json({
-            success: false,
-            error: {
-                code: "permission-denied",
-                message: "Admin access required.",
-            },
-        });
-        return;
-    }
-
     next();
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// OPTIONAL AUTH (for public endpoints that can optionally use auth)
-// ─────────────────────────────────────────────────────────────────────────────
-export async function optionalAuth(
-    req: AuthenticatedRequest,
-    res: Response,
-    next: NextFunction
-): Promise<void> {
-    const authHeader = req.headers.authorization;
-
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        // No token provided, continue without auth
-        next();
-        return;
-    }
-
-    // If token is provided, verify it
-    await verifyToken(req, res, next);
-}
+};

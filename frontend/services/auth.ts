@@ -1,188 +1,65 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// AUTH SERVICE - Client-side authentication
+// AUTH SERVICE - Standalone JWT Implementation
 // ═══════════════════════════════════════════════════════════════════════════
-// This is a simplified auth service. For full Firebase Auth integration,
-// install firebase: npm install firebase
 
-import { setAuthToken, clearAuth, authApi, ApiResponse } from './api';
+import { api, setToken, setUser, removeToken } from './api';
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────────────────────
-export interface UserInfo {
-    uid: string;
+export interface User {
+    id: string;
+    name: string;
     email: string;
-    displayName?: string;
     role: 'customer' | 'admin';
 }
 
-interface AuthResponse {
-    success: boolean;
-    user?: UserInfo;
-    isAdmin?: boolean;
-    error?: string;
-}
+export const authService = {
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Login with Email/Password
+    // ─────────────────────────────────────────────────────────────────────────────
+    login: async (email: string, password: string) => {
+        const res = await api.post('/auth/login', { email, password }) as any;
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Local Storage Keys
-// ─────────────────────────────────────────────────────────────────────────────
-const USER_KEY = 'oakya_user';
-const ADMIN_KEY = 'oakya_admin';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Get Stored User
-// ─────────────────────────────────────────────────────────────────────────────
-export function getStoredUser(): UserInfo | null {
-    const stored = localStorage.getItem(USER_KEY);
-    if (stored) {
-        try {
-            return JSON.parse(stored) as UserInfo;
-        } catch {
-            return null;
-        }
-    }
-    return null;
-}
-
-export function isStoredAdmin(): boolean {
-    const admin = localStorage.getItem(ADMIN_KEY);
-    return admin !== null;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Store User
-// ─────────────────────────────────────────────────────────────────────────────
-function storeUser(user: UserInfo): void {
-    localStorage.setItem(USER_KEY, JSON.stringify(user));
-    if (user.role === 'admin') {
-        localStorage.setItem(ADMIN_KEY, JSON.stringify(user));
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Sign In with Email (for demo purposes - replace with Firebase in production)
-// ─────────────────────────────────────────────────────────────────────────────
-export async function signInWithEmail(
-    email: string,
-    _password: string
-): Promise<AuthResponse> {
-    try {
-        // In production, this would use Firebase Auth
-        // For now, we simulate login and check user role from backend
-
-        // Mock token for demo (in production, get this from Firebase)
-        const mockToken = btoa(`${email}:${Date.now()}`);
-        setAuthToken(mockToken);
-
-        // Fetch user info from backend
-        const response = await authApi.getCurrentUser();
-
-        if (!response.success) {
-            // If user doesn't exist, register them
-            await authApi.registerUser({ email });
-            const retryResponse = await authApi.getCurrentUser();
-
-            if (!retryResponse.success) {
-                clearAuth();
-                return { success: false, error: 'Failed to authenticate' };
-            }
+        if (res.success && res.data) {
+            setToken(res.data.token);
+            setUser(res.data.user);
+            return { success: true, user: res.data.user };
         }
 
-        const userData = response.data as { uid: string; email: string; name?: string; role: string } | undefined;
-        const isAdmin = userData?.role === 'admin';
+        return { success: false, error: res.error?.message };
+    },
 
-        const user: UserInfo = {
-            uid: userData?.uid || email,
-            email: userData?.email || email,
-            displayName: userData?.name,
-            role: isAdmin ? 'admin' : 'customer',
-        };
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Registration
+    // ─────────────────────────────────────────────────────────────────────────────
+    register: async (name: string, email: string, password: string) => {
+        const res = await api.post('/auth/register', { name, email, password }) as any;
 
-        storeUser(user);
-
-        return { success: true, user, isAdmin };
-    } catch (error: unknown) {
-        console.error('Sign in error:', error);
-        clearAuth();
-        return { success: false, error: error instanceof Error ? error.message : 'Sign in failed' };
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Sign Up with Email
-// ─────────────────────────────────────────────────────────────────────────────
-export async function signUpWithEmail(
-    email: string,
-    _password: string,
-    name?: string
-): Promise<AuthResponse> {
-    try {
-        // Mock token for demo
-        const mockToken = btoa(`${email}:${Date.now()}`);
-        setAuthToken(mockToken);
-
-        // Register user in backend
-        const response = await authApi.registerUser({
-            email,
-            name,
-        });
-
-        if (!response.success) {
-            clearAuth();
-            return { success: false, error: response.error?.message || 'Registration failed' };
+        if (res.success && res.data) {
+            setToken(res.data.token);
+            setUser(res.data.user);
+            return { success: true, user: res.data.user };
         }
 
-        const user: UserInfo = {
-            uid: email,
-            email,
-            displayName: name,
-            role: 'customer',
-        };
+        return { success: false, error: res.error?.message };
+    },
 
-        storeUser(user);
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Persistence & Logout
+    // ─────────────────────────────────────────────────────────────────────────────
+    logout: () => {
+        removeToken();
+        localStorage.removeItem('oakya_user');
+        window.location.href = '/login';
+    },
 
-        return { success: true, user, isAdmin: false };
-    } catch (error: unknown) {
-        console.error('Sign up error:', error);
-        clearAuth();
-        return { success: false, error: error instanceof Error ? error.message : 'Sign up failed' };
+    getCurrentUser: (): User | null => {
+        const user = localStorage.getItem('oakya_user');
+        return user ? JSON.parse(user) : null;
+    },
+
+    isAdmin: (): boolean => {
+        const user = authService.getCurrentUser();
+        return user?.role === 'admin';
     }
-}
+};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Sign Out
-// ─────────────────────────────────────────────────────────────────────────────
-export function signOut(): void {
-    clearAuth();
-    localStorage.removeItem(USER_KEY);
-    localStorage.removeItem(ADMIN_KEY);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Check if authenticated
-// ─────────────────────────────────────────────────────────────────────────────
-export function isAuthenticated(): boolean {
-    return getStoredUser() !== null;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Check if admin
-// ─────────────────────────────────────────────────────────────────────────────
-export function isAdmin(): boolean {
-    const user = getStoredUser();
-    return user?.role === 'admin';
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Set first admin (one-time setup)
-// ─────────────────────────────────────────────────────────────────────────────
-export async function setFirstAdmin(): Promise<ApiResponse> {
-    return authApi.setAdmin();
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Transfer admin role
-// ─────────────────────────────────────────────────────────────────────────────
-export async function transferAdminRole(newAdminEmail: string): Promise<ApiResponse> {
-    return authApi.transferAdmin(newAdminEmail);
-}
+export default authService;

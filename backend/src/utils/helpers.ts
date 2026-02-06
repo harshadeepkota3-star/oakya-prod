@@ -2,7 +2,7 @@
 // UTILITY HELPER FUNCTIONS
 // ═══════════════════════════════════════════════════════════════════════════
 
-import { getFirestore } from "../config/firebase";
+import Product from "../models/Product";
 import { ApiError } from "../middleware/errorHandler";
 import slugify from "slugify";
 import * as crypto from "crypto";
@@ -11,19 +11,14 @@ import * as crypto from "crypto";
 // SLUG GENERATION (unique, collision-resistant)
 // ─────────────────────────────────────────────────────────────────────────────
 export async function generateUniqueSlug(name: string): Promise<string> {
-    const db = getFirestore();
     const base = slugify(name, { lower: true, strict: true });
     let slug = base;
     let attempt = 0;
 
     while (attempt < 10) {
-        const existing = await db
-            .collection("products")
-            .where("shareSlug", "==", slug)
-            .limit(1)
-            .get();
+        const existing = await Product.findOne({ shareSlug: slug });
 
-        if (existing.empty) return slug;
+        if (!existing) return slug;
 
         // Append short random suffix
         const suffix = crypto.randomBytes(3).toString("hex");
